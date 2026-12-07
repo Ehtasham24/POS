@@ -177,6 +177,7 @@ export const AUDIT_ACTION_LABEL = {
   "shop.tier": "Changed plan",
   "shop.activate": "Activated shop",
   "shop.deactivate": "Deactivated shop",
+  "shop.delete": "Deleted shop",
   "shop.owner_profile": "Edited owner profile",
   "user.activate": "Activated user",
   "user.deactivate": "Deactivated user",

@@ -119,6 +119,9 @@ const onlineShopIds = () => {
 
 const shopLastSeenAt = (shopId) => (shopLastSeen.has(shopId) ? new Date(shopLastSeen.get(shopId)) : null);
 
+// A deleted shop shouldn't linger in "online now" until its window runs out.
+const forgetShop = (shopId) => shopLastSeen.delete(shopId);
+
 const snapshot = () => {
   const nowKey = Math.floor(Date.now() / 60000);
   const series = [];
@@ -196,6 +199,7 @@ module.exports = {
   trackJob,
   onlineShopIds,
   shopLastSeenAt,
+  forgetShop,
   snapshot,
   ONLINE_WINDOW_MS,
 };

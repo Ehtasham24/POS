@@ -6,6 +6,7 @@ const {
   UpdateShopDetails,
   UpdateShopTier,
   SetShopActive,
+  DeleteShop,
   ChangePassword,
   GetUsage,
   GetPlatformSettings,
@@ -44,6 +45,9 @@ routes.post("/api/admin/shops", requireAuth, requireSuperAdmin, CreateShop);
 routes.patch("/api/admin/shops/:id", requireAuth, requireSuperAdmin, UpdateShopDetails);
 routes.patch("/api/admin/shops/:id/tier", requireAuth, requireSuperAdmin, UpdateShopTier);
 routes.patch("/api/admin/shops/:id/active", requireAuth, requireSuperAdmin, SetShopActive);
+// Permanent: the shop and all its data. Body { confirmName } must be the shop's exact name,
+// and the shop must already be deactivated (adminService.js deleteShop).
+routes.delete("/api/admin/shops/:id", requireAuth, requireSuperAdmin, DeleteShop);
 // req.user.id, not a param — a superadmin can only ever change their OWN password here,
 // never another admin's (there's no multi-admin management yet — see the recommendations
 // this shipped alongside).

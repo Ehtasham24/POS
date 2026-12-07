@@ -8,6 +8,7 @@ const {
   updateShopOwner,
   updateShopTier,
   setShopActive,
+  deleteShop,
   changeSuperAdminPassword,
   getUsageByShop,
   getPlatformOverview,
@@ -75,6 +76,13 @@ const SetShopActive = asyncHandler(async (req, res) => {
   const shop = await setShopActive(id, isActive);
   await audit(req, shop.is_active ? "shop.activate" : "shop.deactivate", shop.id);
   res.send(shop);
+});
+
+// The audit entry has no shop_id: the shop no longer exists, so its id and name go in details.
+const DeleteShop = asyncHandler(async (req, res) => {
+  const { shop, removed } = await deleteShop(idParam(req.params.id), req.body.confirmName);
+  await audit(req, "shop.delete", null, { shopId: shop.id, name: shop.name, slug: shop.slug, removed });
+  res.send({ shop, removed });
 });
 
 const ChangePassword = asyncHandler(async (req, res) => {
@@ -240,6 +248,7 @@ module.exports = {
   UpdateShopDetails,
   UpdateShopTier,
   SetShopActive,
+  DeleteShop,
   ChangePassword,
   GetUsage,
   GetPlatformSettings,

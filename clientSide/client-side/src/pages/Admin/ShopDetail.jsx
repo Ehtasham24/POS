@@ -78,6 +78,7 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
   const [busy, setBusy] = useState(null);
   const [issuedPassword, setIssuedPassword] = useState(null);
   const [payment, setPayment] = useState(emptyPayment);
+  const [confirmName, setConfirmName] = useState("");
 
   const load = async () => {
     try {
@@ -92,6 +93,7 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
     setDetail(null);
     setTab("summary");
     setIssuedPassword(null);
+    setConfirmName("");
     if (shopId) load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopId]);
@@ -161,6 +163,23 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
     )
       return;
     act(`payment-${p.id}`, () => apiDelete(`/api/admin/shops/${shopId}/payments/${p.id}`), "Payment deleted.");
+  };
+
+  // Not through act(): there's no shop left to reload afterwards, so close the panel instead.
+  const deleteShop = async (e) => {
+    e.preventDefault();
+    if (!window.confirm(`Delete ${shop.name} and all of its data for good? This can't be undone.`)) return;
+    setBusy("delete");
+    try {
+      await apiDelete(`/api/admin/shops/${shopId}`, { confirmName });
+      toast.success(`${shop.name} deleted.`);
+      onChanged?.();
+      onClose();
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const shop = detail?.shop;
@@ -243,6 +262,46 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
                   value={shop.storage_quota_percent != null ? `${shop.storage_quota_percent}% of DB` : "Unlimited"}
                 />
               </dl>
+
+              <form
+                onSubmit={deleteShop}
+                className="space-y-3 rounded-xl border border-danger-500/30 p-4"
+              >
+                <div>
+                  <h3 className="text-sm font-bold text-danger-600 dark:text-danger-500">Delete shop</h3>
+                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                    Removes the shop with all its users, products, sales, customers, payments, registers and tickets. It
+                    can't be undone.
+                  </p>
+                </div>
+                {shop.is_active ? (
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Deactivate the shop first (from the Shops list), so no one is still using it.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <div className="min-w-[16rem] flex-1">
+                      <label className={labelClass}>
+                        Type <strong>{shop.name}</strong> to confirm
+                      </label>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        className={inputClass}
+                        value={confirmName}
+                        onChange={(e) => setConfirmName(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={busy === "delete" || confirmName.trim() !== shop.name}
+                      className={`${buttonClass.danger} flex items-center gap-1`}
+                    >
+                      <HiOutlineTrash /> {busy === "delete" ? "Deleting…" : "Delete shop permanently"}
+                    </button>
+                  </div>
+                )}
+              </form>
             </div>
           )}
 

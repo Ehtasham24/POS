@@ -392,6 +392,78 @@ const setShopActive = async (shopId, isActive) => {
   return normalizeShopRow(rows[0]);
 };
 
+// Deletes a shop and every row it owns, for good. Two guards first: the shop must already be
+// deactivated (so none of its users or registers are still writing to it — requireAuth turns
+// them away), and the admin must type its exact name.
+//
+// Which tables to clear is read from the database's own foreign keys to shops, not a list kept
+// here, so a table added by a later migration is covered without anyone remembering this.
+// They're all cleared in ONE statement (data-modifying CTEs): every key between them is
+// NO ACTION, which Postgres checks at the end of the statement, so the order doesn't matter —
+// whereas separate DELETEs would each have to come after everything pointing at their rows.
+// admin_audit_log is the exception: the platform's own history is kept, just unlinked from the
+// shop (shop.delete's audit entry records which shop it was).
+//
+// sync_changes has no key to shops (it's an append-only feed) and is cleared last: the delete
+// triggers above write a 'delete' entry into it for every synced row they remove.
+const KEPT_ON_SHOP_DELETE = new Set(["admin_audit_log"]);
+
+const deleteShop = async (shopId, confirmName) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const { rows } = await client.query(`SELECT id, name, slug, is_active FROM shops WHERE id = $1 FOR UPDATE`, [shopId]);
+    const shop = rows[0];
+    if (!shop) throw new ApiError(404, "Shop not found");
+    if (shop.is_active) throw new ApiError(400, "Deactivate the shop before deleting it");
+    if ((confirmName || "").trim() !== shop.name) {
+      throw new ApiError(400, "Type the shop's name exactly to confirm");
+    }
+
+    const { rows: refs } = await client.query(
+      `SELECT c.conrelid::regclass::text AS table_name, quote_ident(a.attname) AS column_name
+       FROM pg_constraint c
+       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+       WHERE c.contype = 'f' AND c.confrelid = 'shops'::regclass AND cardinality(c.conkey) = 1
+       ORDER BY 1`
+    );
+    const steps = refs.map(({ table_name: table, column_name: column }, i) => {
+      const change = KEPT_ON_SHOP_DELETE.has(table)
+        ? `UPDATE ${table} SET ${column} = NULL WHERE ${column} = $1`
+        : `DELETE FROM ${table} WHERE ${column} = $1`;
+      return { table, sql: `t${i} AS (${change} RETURNING 1)`, count: `(SELECT COUNT(*) FROM t${i})::int AS t${i}` };
+    });
+    const { rows: counted } = await client.query(
+      `WITH ${steps.map((s) => s.sql).join(", ")},
+            gone AS (DELETE FROM shops WHERE id = $1 RETURNING 1)
+       SELECT ${steps.map((s) => s.count).join(", ")}`,
+      [shopId]
+    );
+    await client.query(`DELETE FROM sync_changes WHERE shop_id = $1`, [shopId]);
+
+    await client.query("COMMIT");
+
+    monitoring.forgetShop(shopId);
+    const removed = {};
+    steps.forEach((s, i) => {
+      if (counted[0][`t${i}`] > 0 && !KEPT_ON_SHOP_DELETE.has(s.table)) removed[s.table] = counted[0][`t${i}`];
+    });
+    return { shop: { id: shop.id, name: shop.name, slug: shop.slug }, removed };
+  } catch (err) {
+    await client.query("ROLLBACK");
+    if (err instanceof ApiError) throw err;
+    if (err.code === "23503") {
+      // A row somewhere still points at this shop's data in a way the delete above didn't
+      // cover. Nothing was deleted; the detail names the table so it can be handled here.
+      throw new ApiError(409, `Couldn't delete the shop, nothing was changed: ${err.detail || err.message}`);
+    }
+    throw new ApiError(500, err.message);
+  } finally {
+    client.release();
+  }
+};
+
 // Resource usage per shop — this is one shared database, not per-tenant infrastructure, so
 // "how much is shop X using" can only ever mean "how much of THIS database is shop X's
 // data." row_count is the honest, simple number; approx_bytes (pg_column_size summed per
@@ -770,6 +842,7 @@ module.exports = {
   updateShopOwner,
   updateShopTier,
   setShopActive,
+  deleteShop,
   changeSuperAdminPassword,
   getUsageByShop,
 };
