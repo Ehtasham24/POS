@@ -1,6 +1,7 @@
 const { purgeOldLoginEvents } = require("./loginSecurityService");
 const { trackJob } = require("./monitoringService");
 const { purgeOldSyncHistory } = require("./deviceService");
+const { purgeOldHealthHistory } = require("./healthHistoryService");
 
 // Once a day: housekeeping that keeps platform tables from growing forever. Runs a minute
 // after startup too, so a server that restarts daily still gets it done.
@@ -15,6 +16,7 @@ const runMaintenance = async () => {
     // The change feed and sync log are the cloud's; a shop's own device has neither.
     if (process.env.POS_RUNTIME !== "device") {
       await trackJob("Old sync history cleanup", purgeOldSyncHistory);
+      await trackJob("Old health history cleanup", purgeOldHealthHistory);
     }
   } catch (err) {
     console.error("Maintenance sweep failed:", err);

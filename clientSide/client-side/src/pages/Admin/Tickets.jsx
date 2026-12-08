@@ -91,7 +91,7 @@ export function TicketsTable({ shopId, state = "all", kind = "", priority = "", 
               <span className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
                 <TicketKindBadge kind={ticket.kind} />
                 {ticket.duplicate_count > 0 && (
-                  <span className={`${chipClass} bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300`}>
+                  <span className={`${chipClass} bg-violet-50 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300`}>
                     +{ticket.duplicate_count} report
                     {ticket.duplicate_count === 1 ? "" : "s"} · {ticket.shops_affected} shop
                     {ticket.shops_affected === 1 ? "" : "s"}
@@ -101,7 +101,7 @@ export function TicketsTable({ shopId, state = "all", kind = "", priority = "", 
                   <span className={`${chipClass} bg-surface-muted text-gray-600 dark:bg-gray-700 dark:text-gray-300`}>Duplicate of #{ticket.duplicate_of}</span>
                 )}
                 {ticket.stale && (
-                  <span className={`${chipClass} bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300`}>
+                  <span className={`${chipClass} bg-amber-50 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300`}>
                     Waiting {Math.floor((Date.now() - new Date(ticket.created_at).getTime()) / DAY_MS)} days
                   </span>
                 )}

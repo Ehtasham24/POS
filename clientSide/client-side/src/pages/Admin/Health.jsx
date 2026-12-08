@@ -1,11 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { HiOutlinePause, HiOutlinePlay, HiOutlineCheckCircle, HiOutlineExclamationTriangle } from "react-icons/hi2";
+import {
+  HiOutlinePause,
+  HiOutlinePlay,
+  HiOutlineCheckCircle,
+  HiOutlineExclamationTriangle,
+  HiOutlineBolt,
+  HiOutlineBugAnt,
+  HiOutlineClock,
+  HiOutlineCircleStack,
+} from "react-icons/hi2";
 import { ResponsiveContainer, BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from "recharts";
 import { SkeletonRows } from "components";
 import { useToast } from "components/Toast/ToastContext";
 import { apiGet } from "utils/api";
 import AdminPage from "./AdminPage";
+import SystemCards, { warningsOf } from "./HealthSystem";
+import HealthHistory from "./HealthHistory";
 import {
   Card,
   StatTile,
@@ -21,6 +32,8 @@ import {
 } from "./shared";
 
 const REFRESH_MS = 15 * 1000;
+// The machine, version and certificate change slowly; the GitHub and certificate checks are cached server-side anyway.
+const SYSTEM_REFRESH_MS = 60 * 1000;
 const GRID_COLOR = "#9ca3af33";
 const AXIS_COLOR = "#9ca3af";
 const REQUEST_COLOR = "#4f46e5";
@@ -81,6 +94,7 @@ export default function AdminHealth() {
   const toast = useToast();
   const [health, setHealth] = useState(null);
   const [live, setLive] = useState(true);
+  const [system, setSystem] = useState(null);
 
   const load = async () => {
     try {
@@ -98,7 +112,23 @@ export default function AdminHealth() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
 
+  useEffect(() => {
+    let alive = true;
+    const loadSystem = () =>
+      apiGet("/api/admin/health/system")
+        .then((data) => alive && setSystem(data))
+        .catch((err) => alive && toast.error(err.message));
+    loadSystem();
+    const timer = setInterval(loadSystem, SYSTEM_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const problems = health ? problemsOf(health) : [];
+  const warnings = warningsOf(system);
   // Stacked, so the bar's full height is every request and the red part the failed ones.
   const requestSeries = health?.series.map((m) => ({ ...m, succeeded: m.requests - m.serverErrors }));
   const db = health?.database;
@@ -109,7 +139,7 @@ export default function AdminHealth() {
       heading="System health"
       subtitle={
         health
-          ? `Server up ${uptime(health.uptimeSeconds)} (since ${formatDateTime(health.startedAt)}). Live numbers reset when the server restarts.`
+          ? `Server up ${uptime(health.uptimeSeconds)} (since ${formatDateTime(health.startedAt)}). The live hour resets on restart; History below keeps 30 days.`
           : "Loading…"
       }
       actions={
@@ -125,42 +155,62 @@ export default function AdminHealth() {
         </div>
       ) : (
         <div className="space-y-6">
-          {problems.length === 0 ? (
-            <p className="flex items-center gap-2 rounded-lg border border-success-500/30 bg-success-50 px-4 py-3 text-sm font-medium text-success-700 dark:bg-success-500/10 dark:text-success-500">
+          {problems.length === 0 && warnings.length === 0 ? (
+            <p className="flex items-center gap-2 rounded-xl border border-success-500/30 bg-success-50 px-4 py-3 text-sm font-medium text-success-700 dark:bg-success-500/10 dark:text-success-500">
               <HiOutlineCheckCircle className="text-lg" />
               All systems normal.
             </p>
           ) : (
-            <ul className={`space-y-1 rounded-lg border px-4 py-3 text-sm ${SEVERITY_CLASS.critical}`}>
-              {problems.map((p) => (
-                <li key={p} className="flex items-start gap-2">
-                  <HiOutlineExclamationTriangle className="mt-0.5 shrink-0" />
-                  {p}
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-2">
+              {[
+                [problems, SEVERITY_CLASS.critical],
+                [warnings, SEVERITY_CLASS.warning],
+              ].map(
+                ([list, className]) =>
+                  list.length > 0 && (
+                    <ul key={className} className={`space-y-1 rounded-xl border px-4 py-3 text-sm ${className}`}>
+                      {list.map((p) => (
+                        <li key={p} className="flex items-start gap-2">
+                          <HiOutlineExclamationTriangle className="mt-0.5 shrink-0" />
+                          {p}
+                        </li>
+                      ))}
+                    </ul>
+                  ),
+              )}
+            </div>
           )}
 
           <div className="grid grid-cols-4 gap-4 md:grid-cols-2 sm:grid-cols-1">
             <StatTile
               label="Requests / min"
+              icon={HiOutlineBolt}
+              trend={health.series.map((m) => m.requests)}
               value={health.requestsPerMinute}
               note={`${health.lastHour.requests.toLocaleString()} in the last hour`}
             />
             <StatTile
               label="Server errors (1h)"
+              icon={HiOutlineBugAnt}
+              tone={health.lastHour.serverErrors ? "danger" : "success"}
+              trend={health.series.map((m) => m.serverErrors)}
               value={health.lastHour.serverErrors}
               valueClassName={health.lastHour.serverErrors ? "text-danger-600" : undefined}
               note={`${health.lastHour.errorRatePercent}% of requests · ${health.lastHour.clientErrors} rejected (4xx)`}
             />
             <StatTile
               label="Response time (1h)"
+              icon={HiOutlineClock}
+              tone={health.lastHour.p95Ms > SLOW_P95_MS ? "danger" : "amber"}
+              trend={health.series.map((m) => m.p95 || 0)}
               value={ms(health.lastHour.p95Ms)}
               valueClassName={health.lastHour.p95Ms > SLOW_P95_MS ? "text-danger-600" : undefined}
               note={`95% of requests faster · typical ${ms(health.lastHour.p50Ms)}`}
             />
             <StatTile
               label="Database"
+              icon={HiOutlineCircleStack}
+              tone={db.ok ? "success" : "danger"}
               value={db.ok ? ms(db.pingMs) : "Down"}
               valueClassName={db.ok ? undefined : "text-danger-600"}
               note={db.ok ? `round trip · ${db.connections}/${db.maxConnections} connections` : db.error}
@@ -222,6 +272,16 @@ export default function AdminHealth() {
               </div>
             </Card>
           </div>
+
+          {system ? (
+            <SystemCards system={system} />
+          ) : (
+            <div className={cardClass}>
+              <SkeletonRows count={3} />
+            </div>
+          )}
+
+          <HealthHistory />
 
           <Card title="Slowest endpoints (since start)">
             {health.slowestEndpoints.length === 0 ? (

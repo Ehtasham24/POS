@@ -39,6 +39,7 @@ const AdminOverview = lazyPage(() => import("pages/Admin/Overview"));
 const AdminShops = lazyPage(() => import("pages/Admin"));
 const AdminHealth = lazyPage(() => import("pages/Admin/Health"));
 const AdminUsage = lazyPage(() => import("pages/Admin/Usage"));
+const AdminUsers = lazyPage(() => import("pages/Admin/Users"));
 const AdminActivity = lazyPage(() => import("pages/Admin/Activity"));
 const AdminAnnouncements = lazyPage(() => import("pages/Admin/Announcements"));
 const AdminEstimator = lazyPage(() => import("pages/Admin/Estimator"));
@@ -115,6 +116,7 @@ function App() {
                       ["/admin/shops", AdminShops],
                       ["/admin/health", AdminHealth],
                       ["/admin/usage", AdminUsage],
+                      ["/admin/users", AdminUsers],
                       ["/admin/activity", AdminActivity],
                       ["/admin/announcements", AdminAnnouncements],
                       ["/admin/tickets", AdminTickets],

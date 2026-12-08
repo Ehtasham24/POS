@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { HiOutlineCheckCircle, HiOutlineExclamationTriangle, HiOutlineArrowPath } from "react-icons/hi2";
+import {
+  HiOutlineCheckCircle,
+  HiOutlineExclamationTriangle,
+  HiOutlineArrowPath,
+  HiOutlineBanknotes,
+  HiOutlineReceiptPercent,
+  HiOutlineBuildingStorefront,
+  HiOutlineCircleStack,
+} from "react-icons/hi2";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { SkeletonRows } from "components";
 import { useToast } from "components/Toast/ToastContext";
@@ -83,21 +91,30 @@ export default function AdminOverview() {
           <div className="grid grid-cols-4 gap-4 md:grid-cols-2 sm:grid-cols-1">
             <StatTile
               label="Sales today"
+              icon={HiOutlineBanknotes}
+              trend={data.sales.daily.map((d) => d.transactions)}
               value={formatPKR(data.sales.today.revenue)}
               note={`${data.sales.today.transactions.toLocaleString()} receipts, all shops`}
             />
             <StatTile
               label="Last 30 days"
+              icon={HiOutlineReceiptPercent}
+              tone="success"
+              trend={data.sales.daily.map((d) => d.revenue)}
               value={formatPKR(data.sales.last30Days.revenue)}
               note={`${data.sales.last30Days.transactions.toLocaleString()} receipts · 7 days: ${formatPKR(data.sales.last7Days.revenue)}`}
             />
             <StatTile
               label="Active shops"
+              icon={HiOutlineBuildingStorefront}
+              tone="amber"
               value={`${data.shops.active} / ${data.shops.total}`}
               note={`${data.shops.onlineNow} online now · ${data.shops.newLast30Days} new this month`}
             />
             <StatTile
               label="Database"
+              icon={HiOutlineCircleStack}
+              tone="gray"
               value={formatBytes(data.database.sizeBytes)}
               note={`of ${formatBytes(data.database.capacityBytes)} (${
                 data.database.capacityBytes ? Math.round((data.database.sizeBytes / data.database.capacityBytes) * 100) : 0

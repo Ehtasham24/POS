@@ -6,8 +6,9 @@ const { monitorEventLoopDelay } = require("perf_hooks");
 //
 // Kept in this process's memory on purpose — it's what the server is doing right now, it
 // costs nothing per request (no database write), and it resets on restart (the page shows
-// since when). Anything that has to survive a restart is in the database instead: egress
-// (shop_egress_daily), sign-ins (login_events), admin actions (admin_audit_log).
+// since when). Once a minute healthHistoryService.js copies the finished minutes and new
+// errors to the database, for the history past a restart. Other lasting records live there
+// too: egress (shop_egress_daily), sign-ins (login_events), admin actions (admin_audit_log).
 
 const MINUTES_KEPT = 60;
 // Per minute, the response times kept for the percentiles. Past this, a random sample is
@@ -79,9 +80,37 @@ const recordRequest = ({ method, route, status, durationMs, shopId }) => {
 // Called by the error handler for every 5xx — the message the server logged, not the one
 // the user saw (which may be the generic "Internal server error").
 const recordServerError = ({ method, path, status, message, shopId, userId }) => {
-  recentErrors.unshift({ at: new Date(), method, path, status, message: String(message || "").slice(0, 500), shopId, userId });
+  const error = { at: new Date(), method, path, status, message: String(message || "").slice(0, 500), shopId, userId };
+  recentErrors.unshift(error);
   recentErrors.length = Math.min(recentErrors.length, RECENT_ERRORS_KEPT);
+  unsavedErrors.push(error);
+  unsavedErrors.splice(0, unsavedErrors.length - RECENT_ERRORS_KEPT);
 };
+
+// For healthHistoryService.js: the errors since it last asked (at most the last 50), oldest first.
+const unsavedErrors = [];
+const takeUnsavedErrors = () => unsavedErrors.splice(0);
+
+// For healthHistoryService.js: each finished minute after `afterKey` (an epoch minute), with
+// the same figures the live chart shows. The current minute is still filling, so it waits.
+const finishedMinutesAfter = (afterKey) => {
+  const nowKey = Math.floor(Date.now() / 60000);
+  const result = [];
+  for (let key = Math.max(afterKey + 1, nowKey - MINUTES_KEPT + 1); key < nowKey; key++) {
+    const b = minutes.get(key);
+    result.push({
+      key,
+      requests: b?.requests || 0,
+      clientErrors: b?.clientErrors || 0,
+      serverErrors: b?.serverErrors || 0,
+      p50: round(percentile(b?.durations || [], 50)),
+      p95: round(percentile(b?.durations || [], 95)),
+    });
+  }
+  return result;
+};
+
+const eventLoopP99 = () => loopLag(eventLoop.percentile(99));
 
 // One shop's server errors from the last `withinMs` (what this process still remembers):
 // attached to that shop's support tickets, so the admin sees what the server logged — the
@@ -201,5 +230,8 @@ module.exports = {
   shopLastSeenAt,
   forgetShop,
   snapshot,
+  finishedMinutesAfter,
+  takeUnsavedErrors,
+  eventLoopP99,
   ONLINE_WINDOW_MS,
 };

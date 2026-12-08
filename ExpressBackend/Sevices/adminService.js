@@ -1,5 +1,6 @@
 const { pool, poolStats } = require("../Db");
 const ApiError = require("../utils/ApiError");
+const { shopReferences } = require("../utils/shopTables");
 const { hashPassword, comparePassword } = require("../utils/auth");
 const { hasFeature, TIER_RANK } = require("../config/features");
 const { USAGE_TABLES } = require("../config/usageTables");
@@ -14,6 +15,8 @@ const { issueTempPassword } = require("./passwordResetService");
 const { listLoginEvents, loginSecuritySummary } = require("./loginSecurityService");
 const { listAudit } = require("./auditService");
 const monitoring = require("./monitoringService");
+const { getVersionStatus, getMachineStats, getCertificateStatus, compareVersions } = require("./systemStatusService");
+const { getLastFullBackup } = require("./exportService");
 const { listDevices, devicesNeedingAttention } = require("./deviceService");
 const { adminAttentionCounts: supportAttentionCounts } = require("./supportService");
 
@@ -421,14 +424,7 @@ const deleteShop = async (shopId, confirmName) => {
       throw new ApiError(400, "Type the shop's name exactly to confirm");
     }
 
-    const { rows: refs } = await client.query(
-      `SELECT c.conrelid::regclass::text AS table_name, quote_ident(a.attname) AS column_name
-       FROM pg_constraint c
-       JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-       WHERE c.contype = 'f' AND c.confrelid = 'shops'::regclass AND cardinality(c.conkey) = 1
-       ORDER BY 1`
-    );
-    const steps = refs.map(({ table_name: table, column_name: column }, i) => {
+    const steps = (await shopReferences(client)).map(({ table, column }, i) => {
       const change = KEPT_ON_SHOP_DELETE.has(table)
         ? `UPDATE ${table} SET ${column} = NULL WHERE ${column} = $1`
         : `DELETE FROM ${table} WHERE ${column} = $1`;
@@ -808,6 +804,34 @@ const getPlatformHealth = async () => {
   };
 };
 
+// The slower half of the Health page, loaded on its own so it never holds up the live numbers:
+// the deployed version against the latest release (GitHub, cached), the registers' app
+// versions, the machine, the HTTPS certificate and the last full backup.
+const getSystemStatus = async (host) => {
+  const [version, machine, certificate, lastBackup, registers] = await Promise.all([
+    getVersionStatus(),
+    getMachineStats(),
+    getCertificateStatus(host),
+    getLastFullBackup().catch(() => null),
+    pool.query(
+      `SELECT COALESCE(app_version, 'unknown') AS version, platform, COUNT(*)::int AS registers, MAX(last_seen_at) AS last_seen_at
+       FROM devices WHERE status = 'active' GROUP BY 1, 2 ORDER BY 2, 1 DESC`
+    ),
+  ]);
+  const latest = version.latest?.version;
+  return {
+    version,
+    machine,
+    certificate,
+    backup: { last: lastBackup },
+    // Releases build the Android app, so only Android registers are compared with them.
+    registers: registers.rows.map((r) => ({
+      ...r,
+      behind: latest && r.platform === "android" && r.version !== "unknown" ? compareVersions(r.version, latest) < 0 : null,
+    })),
+  };
+};
+
 // Support actions on one of a shop's users. The user must belong to that shop — an id from
 // another shop is simply "not found". Reactivating doesn't check the seat limit, same as an
 // owner reactivating their own staff (usersService.js).
@@ -832,6 +856,7 @@ module.exports = {
   VALID_TIERS,
   getPlatformOverview,
   getPlatformHealth,
+  getSystemStatus,
   getShopDetail,
   setShopUserActive,
   resetShopUserPassword,

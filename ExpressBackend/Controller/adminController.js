@@ -13,6 +13,7 @@ const {
   getUsageByShop,
   getPlatformOverview,
   getPlatformHealth,
+  getSystemStatus,
   getShopDetail,
   setShopUserActive,
   resetShopUserPassword,
@@ -26,6 +27,9 @@ const { estimateShopStorage } = require("../Sevices/storageEstimatorService");
 const { getDailyEgressSeries } = require("../Sevices/egressService");
 const { listRequests, approveRequest, rejectRequest } = require("../Sevices/passwordResetService");
 const { recordAudit, listAudit } = require("../Sevices/auditService");
+const { getHealthHistory } = require("../Sevices/healthHistoryService");
+const { exportShop, exportFullBackup } = require("../Sevices/exportService");
+const { listAllUsers, globalSearch } = require("../Sevices/adminDirectoryService");
 const { listLoginEvents } = require("../Sevices/loginSecurityService");
 const { recordPayment, deletePayment } = require("../Sevices/subscriptionService");
 const { listAnnouncements, createAnnouncement, endAnnouncement } = require("../Sevices/announcementService");
@@ -167,6 +171,37 @@ const GetHealth = asyncHandler(async (req, res) => {
   res.send(await getPlatformHealth());
 });
 
+// The deployed version, machine, certificate and backup — checked against the host the admin
+// reached the console on, which is the site whose certificate matters.
+const GetSystemStatus = asyncHandler(async (req, res) => {
+  res.send(await getSystemStatus(req.hostname));
+});
+
+const GetHealthHistory = asyncHandler(async (req, res) => {
+  res.send(await getHealthHistory(req.query.range || "24h"));
+});
+
+// Both downloads are audited when they start: who took a copy of which data matters even if the
+// download is then cancelled.
+const ExportShop = asyncHandler(async (req, res) => {
+  const shopId = idParam(req.params.id);
+  await audit(req, "shop.export", shopId, {});
+  await exportShop(res, shopId);
+});
+
+const ExportFullBackup = asyncHandler(async (req, res) => {
+  await audit(req, "platform.backup", null, {});
+  await exportFullBackup(res, req.user.id);
+});
+
+const ListAllUsers = asyncHandler(async (req, res) => {
+  res.send(await listAllUsers(req.query));
+});
+
+const GlobalSearch = asyncHandler(async (req, res) => {
+  res.send(await globalSearch(req.query.q));
+});
+
 const GetShopDetail = asyncHandler(async (req, res) => {
   res.send(await getShopDetail(idParam(req.params.id)));
 });
@@ -262,6 +297,12 @@ module.exports = {
   RejectPasswordResetRequest,
   GetOverview,
   GetHealth,
+  GetSystemStatus,
+  GetHealthHistory,
+  ExportShop,
+  ExportFullBackup,
+  ListAllUsers,
+  GlobalSearch,
   GetShopDetail,
   SetShopUserActive,
   ResetShopUserPassword,

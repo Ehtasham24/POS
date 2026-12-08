@@ -20,6 +20,12 @@ const {
   RejectPasswordResetRequest,
   GetOverview,
   GetHealth,
+  GetSystemStatus,
+  GetHealthHistory,
+  ExportShop,
+  ExportFullBackup,
+  ListAllUsers,
+  GlobalSearch,
   GetShopDetail,
   SetShopUserActive,
   ResetShopUserPassword,
@@ -87,6 +93,16 @@ routes.patch(
 // Platform overview (the console's landing page) and live health.
 routes.get("/api/admin/overview", requireAuth, requireSuperAdmin, GetOverview);
 routes.get("/api/admin/health", requireAuth, requireSuperAdmin, GetHealth);
+// The Health page's slower parts, fetched apart from the live numbers: version against the
+// latest release, machine, certificate, backup (system), and the saved history (migration 038).
+routes.get("/api/admin/health/system", requireAuth, requireSuperAdmin, GetSystemStatus);
+routes.get("/api/admin/health/history", requireAuth, requireSuperAdmin, GetHealthHistory);
+// Gzipped JSON downloads (Sevices/exportService.js): one shop's data, or the whole database.
+routes.get("/api/admin/shops/:id/export", requireAuth, requireSuperAdmin, ExportShop);
+routes.get("/api/admin/backup", requireAuth, requireSuperAdmin, ExportFullBackup);
+// Every shop's users in one list, and the console's Ctrl+K search.
+routes.get("/api/admin/users", requireAuth, requireSuperAdmin, ListAllUsers);
+routes.get("/api/admin/search", requireAuth, requireSuperAdmin, GlobalSearch);
 
 // One shop in detail, and support actions on its users.
 routes.get("/api/admin/shops/:id/detail", requireAuth, requireSuperAdmin, GetShopDetail);

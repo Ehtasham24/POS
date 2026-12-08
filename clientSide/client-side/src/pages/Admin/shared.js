@@ -64,7 +64,7 @@ export const quotaTextColorClass = (percent) => {
 // shares) so the two pages' "here's a percentage of something bigger" visual never drifts.
 export function ShareBar({ label, note, percent, colorClass }) {
   return (
-    <div className="rounded-xl2 border border-surface-border bg-white-A700 p-5 shadow-card dark:border-gray-700 dark:bg-gray-800">
+    <div className={`${cardClass} p-5`}>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-semibold text-gray-800 dark:text-gray-100">{label}</span>
         <span className="text-gray-500 dark:text-gray-400">{note}</span>
@@ -80,15 +80,18 @@ export function ShareBar({ label, note, percent, colorClass }) {
 }
 
 export const cardClass =
-  "rounded-xl2 border border-surface-border bg-white-A700 shadow-card dark:border-gray-700 dark:bg-gray-800";
+  "rounded-2xl border border-surface-border bg-white-A700 shadow-card dark:border-gray-700/80 dark:bg-gray-800";
 
-// A titled panel; `actions` sits on the right of the title.
-export function Card({ title, actions, className = "", children }) {
+// A titled panel; `actions` sits on the right of the title, `subtitle` under it.
+export function Card({ title, subtitle, actions, className = "", children }) {
   return (
     <section className={`${cardClass} ${className}`}>
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border px-5 py-3 dark:border-gray-700">
-          <h2 className="font-poppins text-base font-bold text-gray-800 dark:text-gray-100">{title}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-border px-5 py-3.5 dark:border-gray-700/80">
+          <div>
+            <h2 className="font-poppins text-[15px] font-semibold text-gray-800 dark:text-gray-100">{title}</h2>
+            {subtitle && <p className="text-xs text-gray-500 dark:text-gray-400">{subtitle}</p>}
+          </div>
           {actions}
         </div>
       )}
@@ -97,14 +100,72 @@ export function Card({ title, actions, className = "", children }) {
   );
 }
 
-// One headline number. `note` is a line of context under it.
-export function StatTile({ label, value, note, valueClassName }) {
+// Each tone's icon chip and sparkline color — one place, so a "warning" tile looks the same
+// on every page.
+export const TONES = {
+  primary: { chip: "bg-primary-50 text-primary-600 dark:bg-primary-500/20 dark:text-primary-400", stroke: "#4f46e5" },
+  success: { chip: "bg-success-50 text-success-600 dark:bg-success-500/20 dark:text-success-500", stroke: "#16a34a" },
+  amber: { chip: "bg-amber-50 text-amber-600 dark:bg-amber-500/20 dark:text-amber-400", stroke: "#d97706" },
+  danger: { chip: "bg-danger-50 text-danger-600 dark:bg-danger-500/20 dark:text-danger-500", stroke: "#dc2626" },
+  gray: { chip: "bg-surface-muted text-gray-600 dark:bg-gray-700 dark:text-gray-300", stroke: "#6b7280" },
+};
+
+// A small trend line with a soft fill under it: the shape of the numbers, not their values.
+export function Sparkline({ values, color = TONES.primary.stroke, height = 36 }) {
+  const points = (values || []).map((v) => Number(v) || 0);
+  if (points.length < 2) return null;
+  const max = Math.max(...points);
+  const min = Math.min(...points, 0);
+  const span = max - min || 1;
+  const x = (i) => (i / (points.length - 1)) * 100;
+  const y = (v) => 2 + (1 - (v - min) / span) * 32;
+  const line = points.map((v, i) => `${x(i).toFixed(2)},${y(v).toFixed(2)}`).join(" ");
+  const id = `spark-${color.slice(1)}`;
   return (
-    <div className={`${cardClass} p-5`}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</p>
+    <svg viewBox="0 0 100 36" preserveAspectRatio="none" className="w-full" style={{ height }} aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.25" />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={`0,36 ${line} 100,36`} fill={`url(#${id})`} />
+      <polyline points={line} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+// One headline number. `note` is a line of context under it; `icon` and `tone` give it a
+// colored chip, `trend` (numbers, oldest first) a sparkline along the bottom.
+export function StatTile({ label, value, note, valueClassName, icon: Icon, tone = "primary", trend }) {
+  const t = TONES[tone] || TONES.primary;
+  return (
+    <div className={`${cardClass} flex flex-col p-5`}>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</p>
+        {Icon && (
+          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${t.chip}`}>
+            <Icon className="text-base" />
+          </span>
+        )}
+      </div>
       <p className={`mt-1 font-poppins text-2xl font-bold ${valueClassName || "text-gray-800 dark:text-gray-100"}`}>{value}</p>
       {note && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{note}</p>}
+      {trend && (
+        <div className="-mx-1 mt-auto pt-3">
+          <Sparkline values={trend} color={t.stroke} />
+        </div>
+      )}
     </div>
+  );
+}
+
+// A small rounded label: a status, a role, a version.
+export function Chip({ tone = "gray", className = "", children }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${(TONES[tone] || TONES.gray).chip} ${className}`}>
+      {children}
+    </span>
   );
 }
 
@@ -115,7 +176,7 @@ export const buttonClass = {
   primary:
     "rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white-A700 transition-colors hover:bg-primary-700 disabled:cursor-not-allowed disabled:opacity-50",
   secondary:
-    "rounded-lg border border-surface-border px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-surface-muted disabled:opacity-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-700",
+    "rounded-lg border border-surface-border bg-white-A700 px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-surface-muted disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700",
   danger:
     "rounded-lg px-3 py-1.5 text-sm font-medium text-danger-600 transition-colors hover:bg-danger-50 disabled:opacity-50 dark:text-danger-400 dark:hover:bg-danger-500/10",
 };
@@ -178,6 +239,8 @@ export const AUDIT_ACTION_LABEL = {
   "shop.activate": "Activated shop",
   "shop.deactivate": "Deactivated shop",
   "shop.delete": "Deleted shop",
+  "shop.export": "Exported shop data",
+  "platform.backup": "Downloaded full backup",
   "shop.owner_profile": "Edited owner profile",
   "user.activate": "Activated user",
   "user.deactivate": "Deactivated user",

@@ -35,6 +35,7 @@ const monitoring = require("./Sevices/monitoringService");
 const { invalidate } = require("./utils/cache");
 const { inventoryCacheKey } = require("./Sevices/inventoryService");
 const { startMaintenanceSweep } = require("./Sevices/maintenanceSweep");
+const { startHealthHistory } = require("./Sevices/healthHistoryService");
 const cors = require("cors");
 
 const server = express();
@@ -226,6 +227,7 @@ const Server = async () => {
   // minutes of no activity — see Sevices/shiftSweep.js and migrations/019.
   startShiftAutoCloseSweep();
   startMaintenanceSweep();
+  startHealthHistory();
 };
 
 Server();

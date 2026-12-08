@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { HiOutlineClipboardDocument, HiOutlineTrash } from "react-icons/hi2";
+import { HiOutlineArrowDownTray, HiOutlineTrash } from "react-icons/hi2";
 import { Modal, SkeletonRows } from "components";
 import { useToast } from "components/Toast/ToastContext";
-import { apiGet, apiPost, apiPatch, apiDelete } from "utils/api";
+import { apiGet, apiPost, apiDelete } from "utils/api";
 import { formatPKR } from "utils/money";
 import {
   cardClass,
@@ -22,6 +22,7 @@ import {
   DeviceStateChip,
 } from "./shared";
 import { TicketsTable } from "./Tickets";
+import { toggleUserActive, resetUserPassword, IssuedPasswordNotice, downloadHref } from "./userActions";
 
 const TABS = [
   ["summary", "Summary"],
@@ -116,23 +117,14 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
   };
 
   const toggleUser = (user) => {
-    const verb = user.is_active ? "Deactivate" : "Reactivate";
-    if (
-      !window.confirm(
-        `${verb} ${user.display_name} (${user.username})?${user.is_active && user.role === "owner" ? " They won't be able to sign in or manage the shop." : ""}`,
-      )
-    )
-      return;
-    act(
-      `user-${user.id}`,
-      () => apiPatch(`/api/admin/shops/${shopId}/users/${user.id}/active`, { isActive: !user.is_active }),
-      `${user.display_name} ${user.is_active ? "deactivated" : "reactivated"}.`,
-    );
+    const request = toggleUserActive(shopId, user);
+    if (request) act(`user-${user.id}`, () => request, `${user.display_name} ${user.is_active ? "deactivated" : "reactivated"}.`);
   };
 
   const resetPassword = async (user) => {
-    if (!window.confirm(`Give ${user.display_name} a new temporary password? Their current one stops working.`)) return;
-    const result = await act(`reset-${user.id}`, () => apiPost(`/api/admin/shops/${shopId}/users/${user.id}/reset-password`));
+    const request = resetUserPassword(shopId, user);
+    if (!request) return;
+    const result = await act(`reset-${user.id}`, () => request);
     if (result) setIssuedPassword({ ...result, userId: user.id });
   };
 
@@ -263,6 +255,19 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
                 />
               </dl>
 
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-border p-4 dark:border-gray-700">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-800 dark:text-gray-100">Export data</h3>
+                  <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+                    Everything this shop has — products, sales, customers, users (without passwords) — as one .json.gz file.
+                    Worth keeping before deleting a shop.
+                  </p>
+                </div>
+                <a href={downloadHref(`/api/admin/shops/${shopId}/export`)} download className={`${buttonClass.secondary} flex items-center gap-1.5`}>
+                  <HiOutlineArrowDownTray /> Download
+                </a>
+              </div>
+
               <form
                 onSubmit={deleteShop}
                 className="space-y-3 rounded-xl border border-danger-500/30 p-4"
@@ -307,28 +312,7 @@ export default function ShopDetail({ shopId, onClose, onChanged }) {
 
           {tab === "users" && (
             <div className="space-y-3">
-              {issuedPassword && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                  <p>
-                    Temporary password for <strong>{issuedPassword.username}</strong> — shown only now. They'll be asked to choose
-                    a new one when they sign in.
-                  </p>
-                  <div className="mt-2 flex items-center gap-2">
-                    <code className="rounded bg-white-A700 px-3 py-1.5 font-mono text-base tracking-wider text-gray-900 dark:bg-gray-900 dark:text-gray-100">
-                      {issuedPassword.tempPassword}
-                    </code>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigator.clipboard?.writeText(issuedPassword.tempPassword).then(() => toast.success("Copied."))
-                      }
-                      className={`${buttonClass.secondary} flex items-center gap-1`}
-                    >
-                      <HiOutlineClipboardDocument /> Copy
-                    </button>
-                  </div>
-                </div>
-              )}
+              <IssuedPasswordNotice issued={issuedPassword} />
               <div className={`${cardClass} overflow-x-auto`}>
                 <table className="w-full min-w-[40rem] table-auto">
                   <thead>
